@@ -1,0 +1,23 @@
+# Project configuration
+project_name = "game-latency-checker"
+environment  = "prod"
+
+# S3 backend configuration
+# These buckets must be created before running terraform init
+backend_bucket_name    = "your-terraform-state-bucket-name"
+backend_dynamodb_table = "your-terraform-state-lock-table-name"
+data_lake_bucket_name  = "your-data-lake-bucket-name"
+
+# Cron schedule for latency checks
+# Format: minute hour day month weekday
+# Example: "* * * * *" = every minute, "0 * * * *" = every hour
+check_interval = "0 * * * *"
+
+# S3 settings
+enable_s3_versioning = false
+enable_s3_encryption = true
+s3_encryption_key_id = null  # Uses AWS-managed key if null
+
+# Optional: SSH key pair for EC2 access
+# ssh_key_name   = "my-key-pair"
+# ssh_public_key = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAAB..."

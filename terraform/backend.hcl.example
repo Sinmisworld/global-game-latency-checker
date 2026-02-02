@@ -1,0 +1,5 @@
+bucket         = "your-terraform-state-bucket-name"
+key            = "global-game-latency-checker/terraform.tfstate"
+region         = "us-east-1"
+dynamodb_table = "your-terraform-state-lock-table-name"
+encrypt        = true

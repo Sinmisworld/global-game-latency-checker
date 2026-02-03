@@ -8,6 +8,110 @@ The goal was to build a distributed system that could measure network latency to
 
 The infrastructure is fully automated through Terraform, using a modular design that separates concerns into storage, networking, and compute modules. This approach makes the codebase maintainable and allows for easy expansion to additional regions or endpoints.
 
+## Problem Statement
+
+The core problem was measuring network latency to gaming servers from different geographic locations to understand how network performance varies by region. Traditional single-location monitoring doesn't provide the geographic context needed to make informed decisions about server selection or network optimization. 
+
+The solution needed to:
+- Run continuously from multiple geographic locations
+- Collect and store latency data in a centralized location for analysis
+- Be fully automated and reproducible
+- Scale easily to additional regions or endpoints
+- Operate securely without hardcoded credentials
+
+## Design Decisions and Trade-offs
+
+### Infrastructure as Code: Terraform vs CloudFormation vs Pulumi
+
+**Choice: Terraform**
+
+Terraform was chosen for its declarative syntax, strong multi-cloud support, and excellent state management. The HCL (HashiCorp Configuration Language) is more readable than CloudFormation's JSON/YAML, and Terraform's provider ecosystem makes it easier to work with multiple AWS services. 
+
+**Trade-off**: CloudFormation is native to AWS and integrates better with AWS services, but Terraform's syntax and state management capabilities outweighed this benefit. Pulumi offers programming language flexibility but adds complexity that wasn't necessary for this project.
+
+### Compute: EC2 vs Lambda
+
+**Choice: EC2 instances**
+
+EC2 was chosen over Lambda for several reasons:
+- **ICMP Support**: Lambda functions run in a VPC but don't have direct ICMP support, which is essential for accurate network-level latency measurements
+- **Persistent State**: EC2 instances can maintain persistent connections and state, making cron-based scheduling straightforward
+- **Cost Efficiency**: For continuous monitoring (every minute), EC2 t3.micro instances are more cost-effective than Lambda invocations
+- **Flexibility**: EC2 allows for custom scripts, package installations, and easier debugging
+
+**Trade-off**: Lambda would eliminate server management and provide better scalability, but the ICMP limitation and cost at high frequency made EC2 the better choice. Lambda also has a 15-minute execution limit, which could be problematic for complex operations.
+
+### Storage: S3 vs DynamoDB vs RDS
+
+**Choice: S3 Data Lake**
+
+S3 was chosen as the data lake because:
+- **Cost**: S3 is extremely cost-effective for storing large volumes of JSON reports
+- **Scalability**: Automatically scales to any volume of data without provisioning
+- **Query Flexibility**: Data can be analyzed with Athena, Spark, or downloaded for custom analysis
+- **Date Partitioning**: The folder structure (`region/year/month/day/`) enables efficient querying and lifecycle policies
+
+**Trade-off**: DynamoDB would provide faster queries and better for real-time dashboards, but it's more expensive and requires schema design. RDS would add unnecessary complexity and cost for simple JSON storage. S3's eventual consistency and query latency are acceptable trade-offs for this use case.
+
+### Network Protocol: ICMP vs HTTP
+
+**Choice: ICMP Ping**
+
+ICMP ping was chosen over HTTP-based latency checks because:
+- **Network-Level Accuracy**: ICMP measures true network latency without application-layer overhead
+- **Simplicity**: No need to handle HTTP headers, SSL/TLS, or application-specific logic
+- **Standard Tool**: The `ping` command is universally available and well-understood
+- **Lower Overhead**: ICMP packets are smaller and don't require full TCP handshakes
+
+**Trade-off**: HTTP checks would provide application-layer latency (more realistic for actual game connections), but ICMP gives a cleaner view of network performance. Some gaming endpoints may block ICMP, but for this project, the gaming IPs used support ICMP.
+
+### Multi-Region Architecture
+
+**Choice: Deploy identical infrastructure in 3 regions**
+
+A multi-region approach was chosen to:
+- **Geographic Diversity**: Measure latency from different continents (US, Europe, Asia-Pacific)
+- **Comparative Analysis**: Enable side-by-side comparison of latency from different regions
+- **Redundancy**: If one region fails, others continue collecting data
+
+**Trade-off**: This increases cost (3x compute resources) and complexity (managing multiple regions), but the geographic insights justify the added expense. A single-region deployment would be simpler but wouldn't solve the core problem.
+
+### Terraform Modules: Modular vs Monolithic
+
+**Choice: Modular architecture (storage, networking, compute modules)**
+
+A modular design was chosen because:
+- **Reusability**: Each region uses the same networking and compute modules with different providers
+- **Maintainability**: Changes to one module don't affect others
+- **Testability**: Modules can be tested independently
+- **Clarity**: Clear separation of concerns makes the codebase easier to understand
+
+**Trade-off**: Modular design adds some complexity (more files, module calls) compared to a monolithic configuration, but the benefits in maintainability and reusability far outweigh this. The initial setup is slightly more complex, but future changes are much easier.
+
+### State Management: S3 Backend vs Local State
+
+**Choice: S3 backend with DynamoDB locking**
+
+Remote state management was chosen because:
+- **Team Collaboration**: Multiple developers can work on the same infrastructure
+- **State Safety**: State is stored remotely and versioned
+- **Locking**: DynamoDB prevents concurrent modifications that could corrupt state
+- **Backup**: S3 provides automatic versioning and durability
+
+**Trade-off**: Local state is simpler and faster, but doesn't support team collaboration or provide state protection. The S3 backend adds setup complexity (pre-creating bucket and table) but is essential for production use.
+
+### Security: IAM Instance Profiles vs Access Keys
+
+**Choice: IAM instance profiles**
+
+IAM instance profiles were chosen because:
+- **No Hardcoded Credentials**: Credentials are automatically rotated by AWS
+- **Least Privilege**: Each instance only gets the permissions it needs
+- **Auditability**: All access is logged in CloudTrail
+- **Best Practice**: AWS-recommended approach for EC2 access
+
+**Trade-off**: Access keys would be simpler to implement but create security risks (key rotation, exposure, broader permissions). The IAM approach requires more setup but is significantly more secure.
+
 ## Technical Skills Demonstrated
 
 **Infrastructure as Code with Terraform**
